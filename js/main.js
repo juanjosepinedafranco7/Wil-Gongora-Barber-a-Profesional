@@ -1,0 +1,223 @@
+document.addEventListener('DOMContentLoaded', () => {
+
+  document.getElementById('heroVideo').src = VIDEOS.hero;
+  document.getElementById('bandVideo').src = VIDEOS.process;
+
+  const waBase = `https://wa.me/${BUSINESS.whatsapp}`;
+  const setWa = (id, text) => {
+    document.getElementById(id).href = `${waBase}?text=${encodeURIComponent(text)}`;
+  };
+  setWa('heroWhatsapp', `Hola, quiero información sobre el servicio de barbería a domicilio de ${BUSINESS.name}.`);
+  setWa('contactWhatsapp', `Hola, quiero información sobre el servicio de barbería a domicilio de ${BUSINESS.name}.`);
+  setWa('quickWhatsapp', `Hola, quiero solicitar una cita de barbería a domicilio.`);
+  setWa('waFloat', `Hola, quiero información sobre el servicio de barbería a domicilio de ${BUSINESS.name}.`);
+  document.getElementById('contactEmail').href = `mailto:${BUSINESS.email}?subject=${encodeURIComponent('Solicitud de cita - ' + BUSINESS.name)}`;
+
+  const navToggle = document.getElementById('navToggle');
+  const navLinks = document.getElementById('navLinks');
+  navToggle.addEventListener('click', () => navLinks.classList.toggle('open'));
+  navLinks.querySelectorAll('a').forEach(a => a.addEventListener('click', () => navLinks.classList.remove('open')));
+
+  const servicesGrid = document.getElementById('servicesGrid');
+  SERVICES.forEach((s, i) => {
+    servicesGrid.insertAdjacentHTML('beforeend', `
+      <div class="service-card">
+        <span class="num">${String(i + 1).padStart(2, '0')}</span>
+        <h3>${s.name}</h3>
+        <p>${s.desc}</p>
+        <span class="dur">${s.duration} min aprox.</span>
+      </div>`);
+  });
+
+  const coverageMap = document.getElementById('coverageMap');
+  MUNICIPIOS.forEach(m => {
+    coverageMap.insertAdjacentHTML('beforeend', `<div class="zone-pin">${m}</div>`);
+  });
+
+  const municipioSelect = document.getElementById('municipio');
+  MUNICIPIOS.forEach(m => {
+    municipioSelect.insertAdjacentHTML('beforeend', `<option value="${m}">${m}</option>`);
+  });
+
+  const hoursRows = ['hoursRow1', 'hoursRow2', 'hoursRow3'];
+  BUSINESS.hours.forEach((h, i) => {
+    if (hoursRows[i]) {
+      document.getElementById(hoursRows[i]).innerHTML = `<span>${h.day}</span><span>${h.time}</span>`;
+    }
+  });
+
+  const galleryGrid = document.getElementById('galleryGrid');
+  GALLERY.forEach(g => {
+    galleryGrid.insertAdjacentHTML('beforeend', `
+      <div class="gallery-item" data-cat="${g.category}">
+        <img src="${g.src}" alt="${g.alt}" loading="lazy">
+        <span>${g.alt}</span>
+      </div>`);
+  });
+
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const f = btn.dataset.filter;
+      document.querySelectorAll('.gallery-item').forEach(item => {
+        item.classList.toggle('hidden', f !== 'all' && item.dataset.cat !== f);
+      });
+    });
+  });
+
+  const lightbox = document.getElementById('lightbox');
+  const lightboxImg = document.getElementById('lightboxImg');
+  galleryGrid.addEventListener('click', e => {
+    const item = e.target.closest('.gallery-item');
+    if (!item) return;
+    lightboxImg.src = item.querySelector('img').src;
+    lightboxImg.alt = item.querySelector('img').alt;
+    lightbox.classList.add('open');
+  });
+  document.getElementById('lightboxClose').addEventListener('click', () => lightbox.classList.remove('open'));
+  lightbox.addEventListener('click', e => { if (e.target === lightbox) lightbox.classList.remove('open'); });
+
+  const serviceSelect = document.getElementById('serviceSelect');
+  let selectedService = null;
+  SERVICES.forEach(s => {
+    serviceSelect.insertAdjacentHTML('beforeend', `
+      <label class="service-opt" data-id="${s.id}">
+        <input type="radio" name="service" value="${s.id}">
+        <strong>${s.name}</strong>
+        <span>${s.duration} min</span>
+      </label>`);
+  });
+  serviceSelect.querySelectorAll('.service-opt').forEach(opt => {
+    opt.addEventListener('click', () => {
+      serviceSelect.querySelectorAll('.service-opt').forEach(o => o.classList.remove('selected'));
+      opt.classList.add('selected');
+      opt.querySelector('input').checked = true;
+      selectedService = SERVICES.find(s => s.id === opt.dataset.id);
+    });
+  });
+
+  const dateField = document.getElementById('dateField');
+  const today = new Date();
+  dateField.min = today.toISOString().split('T')[0];
+  const maxDate = new Date(today);
+  maxDate.setDate(maxDate.getDate() + 30);
+  dateField.max = maxDate.toISOString().split('T')[0];
+
+  const slotsGrid = document.getElementById('slotsGrid');
+  const slotsNote = document.getElementById('slotsNote');
+  const bookedSlots = {};
+  let selectedSlot = null;
+
+  function renderSlots() {
+    slotsGrid.innerHTML = '';
+    selectedSlot = null;
+    if (!dateField.value) {
+      slotsNote.textContent = 'Selecciona una fecha para ver horarios disponibles.';
+      return;
+    }
+    const day = new Date(dateField.value + 'T00:00:00').getDay();
+    const isSunday = day === 0;
+    const isSaturday = day === 6;
+    const endHour = isSunday ? 15 : (isSaturday ? 18 : BUSINESS.slotEnd);
+    const startHour = isSunday ? 10 : BUSINESS.slotStart;
+    const taken = bookedSlots[dateField.value] || [];
+    const now = new Date();
+    const isToday = dateField.value === today.toISOString().split('T')[0];
+
+    for (let h = startHour; h < endHour; h++) {
+      const label = `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'a.m.' : 'p.m.'}`;
+      const isPast = isToday && h <= now.getHours();
+      const isTaken = taken.includes(h);
+      const disabled = isPast || isTaken;
+      slotsGrid.insertAdjacentHTML('beforeend', `
+        <button type="button" class="slot-btn ${disabled ? 'disabled' : ''}" data-hour="${h}" ${disabled ? 'disabled' : ''}>${label}</button>`);
+    }
+    slotsNote.textContent = 'Horarios sujetos a disponibilidad y tiempo de desplazamiento.';
+  }
+  dateField.addEventListener('change', renderSlots);
+
+  slotsGrid.addEventListener('click', e => {
+    const btn = e.target.closest('.slot-btn');
+    if (!btn || btn.disabled) return;
+    slotsGrid.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedSlot = { hour: parseInt(btn.dataset.hour), label: btn.textContent };
+  });
+
+  const form = document.getElementById('bookingForm');
+  const formFields = document.getElementById('formFields');
+  const formSuccess = document.getElementById('formSuccess');
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (!selectedService) { alert('Por favor selecciona un servicio.'); return; }
+    if (!selectedSlot) { alert('Por favor selecciona un horario disponible.'); return; }
+
+    const data = {
+      name: document.getElementById('fullName').value,
+      phone: document.getElementById('phone').value,
+      email: document.getElementById('emailField').value,
+      address: document.getElementById('address').value,
+      neighborhood: document.getElementById('neighborhood').value,
+      municipio: municipioSelect.value,
+      reference: document.getElementById('reference').value,
+      date: dateField.value
+    };
+
+    const dateObj = new Date(data.date + 'T00:00:00');
+    const dateFormatted = dateObj.toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+    const dayKey = data.date;
+    if (!bookedSlots[dayKey]) bookedSlots[dayKey] = [];
+    bookedSlots[dayKey].push(selectedSlot.hour);
+
+    const message = `Hola, quiero *confirmar una cita* de barbería a domicilio:
+
+*Servicio:* ${selectedService.name}
+*Fecha:* ${dateFormatted}
+*Hora:* ${selectedSlot.label}
+
+*Cliente:* ${data.name}
+*Teléfono:* ${data.phone}
+*Correo:* ${data.email}
+
+*Dirección:* ${data.address}
+*Barrio/Sector:* ${data.neighborhood}
+*Municipio:* ${data.municipio}
+*Referencia:* ${data.reference || 'N/A'}`;
+
+    window.open(`${waBase}?text=${encodeURIComponent(message)}`, '_blank');
+
+    formFields.style.display = 'none';
+    formSuccess.classList.add('show');
+  });
+
+  document.getElementById('newBookingBtn').addEventListener('click', () => {
+    form.reset();
+    selectedService = null;
+    selectedSlot = null;
+    serviceSelect.querySelectorAll('.service-opt').forEach(o => o.classList.remove('selected'));
+    slotsGrid.innerHTML = '';
+    slotsNote.textContent = 'Selecciona una fecha para ver horarios disponibles.';
+    formSuccess.classList.remove('show');
+    formFields.style.display = 'block';
+  });
+
+  const nav = document.getElementById('nav');
+  window.addEventListener('scroll', () => {
+    nav.style.background = window.scrollY > 40 ? 'rgba(11,11,12,0.92)' : 'rgba(11,11,12,0.75)';
+  });
+
+  const revealEls = document.querySelectorAll('.reveal');
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in');
+        io.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.15 });
+  revealEls.forEach(el => io.observe(el));
+
+});
