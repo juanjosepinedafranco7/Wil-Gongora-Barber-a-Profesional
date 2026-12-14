@@ -319,3 +319,28 @@ footer{background:var(--charcoal);border-top:1px solid var(--line);padding:48px 
   .trust-strip .wrap{flex-direction:column}
   .section{padding:64px 0}
 }
+.booking-grid{min-width:0}
+.booking-grid>*{min-width:0}
+.booking-form{width:100%;min-width:0;overflow:hidden;border-radius:12px;padding:clamp(18px,3vw,36px)}
+.booking-form *{min-width:0}
+.form-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.service-select{grid-template-columns:repeat(2,minmax(0,1fr))}
+.field input,.field select,.field textarea{min-width:0;max-width:100%;border-radius:8px}
+.field input[type=date]{display:block;min-height:48px;color-scheme:dark}
+.form-section-label{font-weight:600}
+.service-opt{border-radius:8px}
+.slot-btn{border-radius:8px;min-height:44px}
+.calendar-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.calendar-actions .btn{white-space:normal;text-align:center}
+#formSuccess .btn{margin-top:8px}
+@media(max-width:720px){
+  .booking-grid{gap:24px}
+  .booking-grid>.reveal{order:-1}
+  .booking-info{order:0}
+  .booking-form{padding:20px 16px}
+  .form-row,.service-select{grid-template-columns:minmax(0,1fr)}
+  .slots{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .field label{font-size:.74rem}
+  .calendar-actions .btn{flex:1 1 140px;padding:12px 10px;font-size:.76rem}
+}
+@media(max-width:360px){.wrap{padding-left:16px;padding-right:16px}.booking-form{padding:16px 12px}.slots{grid-template-columns:1fr 1fr}}

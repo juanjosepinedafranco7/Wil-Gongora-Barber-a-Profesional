@@ -99,31 +99,45 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const dateField = document.getElementById('dateField');
   const today = new Date();
-  dateField.min = today.toISOString().split('T')[0];
+  const localDateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  dateField.min = localDateKey(today);
   const maxDate = new Date(today);
   maxDate.setDate(maxDate.getDate() + 30);
-  dateField.max = maxDate.toISOString().split('T')[0];
+  dateField.max = localDateKey(maxDate);
 
   const slotsGrid = document.getElementById('slotsGrid');
   const slotsNote = document.getElementById('slotsNote');
-  const bookedSlots = {};
+  let availabilityRequest = 0;
   let selectedSlot = null;
 
-  function renderSlots() {
+  async function renderSlots() {
+    const requestId = ++availabilityRequest;
+    const selectedDate = dateField.value;
     slotsGrid.innerHTML = '';
+    slotsNote.textContent = 'Consultando horarios disponibles…';
     selectedSlot = null;
-    if (!dateField.value) {
+    if (!selectedDate) {
       slotsNote.textContent = 'Selecciona una fecha para ver horarios disponibles.';
       return;
     }
-    const day = new Date(dateField.value + 'T00:00:00').getDay();
+    const day = new Date(selectedDate + 'T12:00:00').getDay();
     const isSunday = day === 0;
     const isSaturday = day === 6;
     const endHour = isSunday ? 15 : (isSaturday ? 18 : BUSINESS.slotEnd);
     const startHour = isSunday ? 10 : BUSINESS.slotStart;
-    const taken = bookedSlots[dateField.value] || [];
+    let taken;
+    try {
+      const response = await fetch(`/api/availability?date=${encodeURIComponent(selectedDate)}`);
+      if (!response.ok) throw new Error('No se pudo consultar la agenda.');
+      const availability = await response.json();
+      if (requestId !== availabilityRequest) return;
+      taken = availability.busyHours || [];
+    } catch {
+      if (requestId === availabilityRequest) slotsNote.textContent = 'No pudimos consultar la agenda. Intenta nuevamente en unos segundos.';
+      return;
+    }
     const now = new Date();
-    const isToday = dateField.value === today.toISOString().split('T')[0];
+    const isToday = selectedDate === localDateKey(today);
 
     for (let h = startHour; h < endHour; h++) {
       const label = `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'a.m.' : 'p.m.'}`;
@@ -149,10 +163,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const formFields = document.getElementById('formFields');
   const formSuccess = document.getElementById('formSuccess');
 
-  form.addEventListener('submit', e => {
+  form.addEventListener('submit', async e => {
     e.preventDefault();
     if (!selectedService) { alert('Por favor selecciona un servicio.'); return; }
     if (!selectedSlot) { alert('Por favor selecciona un horario disponible.'); return; }
+    if (!form.reportValidity()) return;
+    const whatsappWindow = window.open('about:blank', '_blank');
 
     const data = {
       name: document.getElementById('fullName').value,
@@ -167,10 +183,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const dateObj = new Date(data.date + 'T00:00:00');
     const dateFormatted = dateObj.toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-
-    const dayKey = data.date;
-    if (!bookedSlots[dayKey]) bookedSlots[dayKey] = [];
-    bookedSlots[dayKey].push(selectedSlot.hour);
 
     const message = `Hola, quiero *confirmar una cita* de barbería a domicilio:
 
@@ -187,10 +199,53 @@ document.addEventListener('DOMContentLoaded', () => {
 *Municipio:* ${data.municipio}
 *Referencia:* ${data.reference || 'N/A'}`;
 
-    window.open(`${waBase}?text=${encodeURIComponent(message)}`, '_blank');
+    const submitButton = form.querySelector('button[type=submit]');
+    submitButton.disabled = true;
+    submitButton.textContent = 'Guardando cita…';
+    let saved;
+    try {
+      const response = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, serviceId: selectedService.id, hour: selectedSlot.hour }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'No fue posible guardar la cita.');
+      saved = result;
+    } catch (error) {
+      if (whatsappWindow) whatsappWindow.close();
+      alert(error.message || 'No fue posible conectar con la agenda. Intenta nuevamente.');
+      submitButton.disabled = false;
+      submitButton.textContent = 'Confirmar reserva por WhatsApp';
+      await renderSlots();
+      return;
+    }
+    submitButton.disabled = false;
+    submitButton.textContent = 'Confirmar reserva por WhatsApp';
+    if (whatsappWindow) whatsappWindow.location.href = `${waBase}?text=${encodeURIComponent(message)}`;
+
+    const startTimeISO = `${data.date}T${String(selectedSlot.hour).padStart(2, '0')}:00:00-05:00`;
+    const endDateObj = new Date(new Date(startTimeISO).getTime() + selectedService.duration * 60000);
+    const endHour = String(endDateObj.getHours()).padStart(2, '0');
+    const endMin = String(endDateObj.getMinutes()).padStart(2, '0');
+    const endTimeISO = `${data.date}T${endHour}:${endMin}:00-05:00`;
+
+    const bookingData = {
+      id: saved?.id || Date.now(),
+      service: selectedService.name,
+      clientName: data.name,
+      phone: data.phone,
+      address: data.address,
+      neighborhood: data.neighborhood,
+      municipio: data.municipio,
+      reference: data.reference,
+      startTime: startTimeISO,
+      endTime: endTimeISO
+    };
+
+    if (window.CalendarHelper) {
+      CalendarHelper.bindCalendarButtons(bookingData);
+    }
 
     formFields.style.display = 'none';
     formSuccess.classList.add('show');
+    renderSlots();
   });
 
   document.getElementById('newBookingBtn').addEventListener('click', () => {
