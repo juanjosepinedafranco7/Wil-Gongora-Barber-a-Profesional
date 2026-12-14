@@ -125,17 +125,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const isSaturday = day === 6;
     const endHour = isSunday ? 15 : (isSaturday ? 18 : BUSINESS.slotEnd);
     const startHour = isSunday ? 10 : BUSINESS.slotStart;
-    let taken;
+
+    let taken = [];
     try {
       const response = await fetch(`/api/availability?date=${encodeURIComponent(selectedDate)}`);
-      if (!response.ok) throw new Error('No se pudo consultar la agenda.');
+      if (!response.ok) throw new Error('Sin API');
       const availability = await response.json();
       if (requestId !== availabilityRequest) return;
       taken = availability.busyHours || [];
     } catch {
-      if (requestId === availabilityRequest) slotsNote.textContent = 'No pudimos consultar la agenda. Intenta nuevamente en unos segundos.';
-      return;
+      if (requestId !== availabilityRequest) return;
+      const localBookings = JSON.parse(localStorage.getItem('wg_bookings') || '[]');
+      taken = localBookings.filter(b => b.date === selectedDate).map(b => b.hour);
     }
+
     const now = new Date();
     const isToday = selectedDate === localDateKey(today);
 
@@ -202,20 +205,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const submitButton = form.querySelector('button[type=submit]');
     submitButton.disabled = true;
     submitButton.textContent = 'Guardando cita…';
+
     let saved;
     try {
-      const response = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, serviceId: selectedService.id, hour: selectedSlot.hour }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'No fue posible guardar la cita.');
-      saved = result;
+      const response = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, serviceId: selectedService.id, hour: selectedSlot.hour })
+      });
+      if (!response.ok) {
+        if (response.status === 409) {
+          const result = await response.json();
+          throw new Error(result.error || 'Ese horario acaba de ser ocupado.');
+        }
+        throw new Error('FALLBACK_LOCAL');
+      }
+      saved = await response.json();
     } catch (error) {
-      if (whatsappWindow) whatsappWindow.close();
-      alert(error.message || 'No fue posible conectar con la agenda. Intenta nuevamente.');
-      submitButton.disabled = false;
-      submitButton.textContent = 'Confirmar reserva por WhatsApp';
-      await renderSlots();
-      return;
+      if (error.message !== 'FALLBACK_LOCAL' && error.message !== 'Failed to fetch') {
+        if (whatsappWindow) whatsappWindow.close();
+        alert(error.message);
+        submitButton.disabled = false;
+        submitButton.textContent = 'Confirmar reserva por WhatsApp';
+        await renderSlots();
+        return;
+      }
+      const localBookings = JSON.parse(localStorage.getItem('wg_bookings') || '[]');
+      saved = { id: Date.now(), date: data.date, hour: selectedSlot.hour };
+      localBookings.push(saved);
+      localStorage.setItem('wg_bookings', JSON.stringify(localBookings));
     }
+
     submitButton.disabled = false;
     submitButton.textContent = 'Confirmar reserva por WhatsApp';
     if (whatsappWindow) whatsappWindow.location.href = `${waBase}?text=${encodeURIComponent(message)}`;
