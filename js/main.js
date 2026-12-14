@@ -97,6 +97,26 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  let locationType = 'domicilio';
+  const locationSelect = document.getElementById('locationSelect');
+  const homeAddressFields = document.getElementById('homeAddressFields');
+  const shopLocation = document.getElementById('shopLocation');
+  const addressInputs = ['address', 'neighborhood', 'municipio'].map(id => document.getElementById(id));
+  locationSelect.addEventListener('click', e => {
+    const button = e.target.closest('[data-location]');
+    if (!button) return;
+    locationType = button.dataset.location;
+    locationSelect.querySelectorAll('.location-opt').forEach(option => {
+      const selected = option === button;
+      option.classList.toggle('selected', selected);
+      option.setAttribute('aria-pressed', String(selected));
+    });
+    const isHome = locationType === 'domicilio';
+    homeAddressFields.hidden = !isHome;
+    shopLocation.hidden = isHome;
+    addressInputs.forEach(input => { input.required = isHome; });
+  });
+
   const dateField = document.getElementById('dateField');
   const today = new Date();
   const localDateKey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -177,9 +197,10 @@ document.addEventListener('DOMContentLoaded', () => {
       name: document.getElementById('fullName').value,
       phone: document.getElementById('phone').value,
       email: document.getElementById('emailField').value,
-      address: document.getElementById('address').value,
-      neighborhood: document.getElementById('neighborhood').value,
-      municipio: municipioSelect.value,
+      locationType,
+      address: locationType === 'domicilio' ? document.getElementById('address').value : BUSINESS.shopAddress,
+      neighborhood: locationType === 'domicilio' ? document.getElementById('neighborhood').value : 'Dubai Style',
+      municipio: locationType === 'domicilio' ? municipioSelect.value : 'Armenia',
       reference: document.getElementById('reference').value,
       date: dateField.value
     };
@@ -187,9 +208,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const dateObj = new Date(data.date + 'T00:00:00');
     const dateFormatted = dateObj.toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-    const message = `Hola, quiero *confirmar una cita* de barbería a domicilio:
+    const message = `Hola, quiero *confirmar una cita* de barbería:
 
 *Servicio:* ${selectedService.name}
+*Modalidad:* ${locationType === 'domicilio' ? 'A domicilio' : 'En barbería Dubai Style'}
 *Fecha:* ${dateFormatted}
 *Hora:* ${selectedSlot.label}
 
@@ -251,6 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
       service: selectedService.name,
       clientName: data.name,
       phone: data.phone,
+      locationType: data.locationType,
       address: data.address,
       neighborhood: data.neighborhood,
       municipio: data.municipio,
@@ -270,6 +293,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('newBookingBtn').addEventListener('click', () => {
     form.reset();
+    locationType = 'domicilio';
+    locationSelect.querySelectorAll('.location-opt').forEach((option, index) => { const selected = index === 0; option.classList.toggle('selected', selected); option.setAttribute('aria-pressed', String(selected)); });
+    homeAddressFields.hidden = false; shopLocation.hidden = true; addressInputs.forEach(input => { input.required = true; });
     selectedService = null;
     selectedSlot = null;
     serviceSelect.querySelectorAll('.service-opt').forEach(o => o.classList.remove('selected'));

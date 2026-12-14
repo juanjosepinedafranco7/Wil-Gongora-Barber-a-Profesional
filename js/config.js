@@ -3,6 +3,7 @@ const BUSINESS = {
   shortName: "Will Góngora",
   whatsapp: "573016849556",
   whatsappDisplay: "+57 301 6849556",
+  shopAddress: "Carrera 15 número 22 norte, local 5 - 2, barbería Dubai Style, Armenia, Quindío",
   email: "contacto@willgongorabarberia.com",
   logo: "https://res.cloudinary.com/gobieqlb/image/upload/v1785336376/ChatGPT_Image_29_jul_2026_09_46_04_a.m._rdzoat.png",
   tagline: "Tu estilo, en la comodidad de tu hogar.",

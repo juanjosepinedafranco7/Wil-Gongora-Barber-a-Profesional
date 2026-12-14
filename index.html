@@ -92,6 +92,12 @@
             <p class="form-section-label">Servicio</p>
             <div class="service-select" id="serviceSelect"></div>
 
+            <p class="form-section-label">¿Dónde prefieres tu cita?</p>
+            <div class="location-select" id="locationSelect" role="group" aria-label="Lugar de atención">
+              <button type="button" class="location-opt selected" data-location="domicilio" aria-pressed="true"><strong>A domicilio</strong><span>Vamos hasta donde estés</span></button>
+              <button type="button" class="location-opt" data-location="barberia" aria-pressed="false"><strong>En la barbería</strong><span>Dubai Style · Armenia</span></button>
+            </div>
+
             <p class="form-section-label">Tus datos</p>
             <div class="form-row">
               <div class="field">
@@ -108,6 +114,7 @@
               <input type="email" id="emailField" name="email" autocomplete="email" maxlength="150" required>
             </div>
 
+            <div id="homeAddressFields">
             <p class="form-section-label">Ubicación del domicilio</p>
             <div class="field">
               <label for="address">Dirección completa</label>
@@ -128,6 +135,12 @@
             <div class="field">
               <label for="reference">Referencia adicional</label>
               <textarea id="reference" name="reference" maxlength="300" placeholder="Ej: conjunto residencial, torre, apartamento, color de la casa..."></textarea>
+            </div>
+            </div>
+            <div class="shop-location" id="shopLocation" hidden>
+              <strong>Barbería Dubai Style</strong>
+              <span>Carrera 15 # 22 Norte, local 5-2</span>
+              <span>Armenia, Quindío</span>
             </div>
 
             <p class="form-section-label">Fecha y hora</p>

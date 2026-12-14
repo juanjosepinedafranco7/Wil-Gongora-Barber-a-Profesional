@@ -13,6 +13,7 @@ db.exec(`PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS appointments (
   id TEXT PRIMARY KEY,
   service_id TEXT NOT NULL,
+  location_type TEXT NOT NULL DEFAULT 'domicilio',
   service_name TEXT NOT NULL,
   duration INTEGER NOT NULL,
   date TEXT NOT NULL,
@@ -29,7 +30,9 @@ CREATE TABLE IF NOT EXISTS appointments (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS appointments_date_idx ON appointments(date, status);`);
+try { db.exec("ALTER TABLE appointments ADD COLUMN location_type TEXT NOT NULL DEFAULT 'domicilio'"); } catch (error) { if (!error.message.includes('duplicate column')) throw error; }
 
+const SHOP_ADDRESS = 'Carrera 15 número 22 norte, local 5 - 2, barbería Dubai Style, Armenia, Quindío';
 const SERVICES = {
   corte: { name: 'Corte de cabello', duration: 45 },
   barba: { name: 'Arreglo de barba', duration: 30 },
@@ -75,18 +78,21 @@ const server = http.createServer(async (req, res) => {
     const [open, close] = openingHours(date);
     const start = hour * 60; const end = start + service.duration;
     if (hour < open || start + 60 > close || (date === localToday() && hour <= Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bogota', hour: '2-digit', hourCycle: 'h23' }).format(new Date())))) return send(res, 400, { error: 'Ese horario está fuera de la jornada o ya pasó.' });
+    const locationType = input.locationType === 'barberia' ? 'barberia' : input.locationType === 'domicilio' ? 'domicilio' : null;
+    if (!locationType) return send(res, 400, { error: 'Selecciona dónde será la cita.' });
     const customer = Object.fromEntries(fields.map(key => [key, clean(input[key], key === 'reference' ? 300 : 180)]));
+    if (locationType === 'barberia') Object.assign(customer, { address: SHOP_ADDRESS, neighborhood: 'Dubai Style', municipio: 'Armenia', reference: '' });
     customer.name = clean(input.name, 100); customer.phone = clean(input.phone, 25); customer.email = clean(input.email, 150);
-    if (!customer.name || !/^\+?[0-9 ()-]{7,25}$/.test(customer.phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email) || !customer.address || !customer.neighborhood || !customer.municipio) return send(res, 400, { error: 'Revisa los datos del formulario.' });
+    if (!customer.name || !/^\+?[0-9 ()-]{7,25}$/.test(customer.phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email) || (locationType === 'domicilio' && (!customer.address || !customer.neighborhood || !customer.municipio))) return send(res, 400, { error: 'Revisa los datos del formulario.' });
     const id = randomUUID();
     try {
       db.exec('BEGIN IMMEDIATE');
       const conflict = db.prepare("SELECT 1 FROM appointments WHERE date = ? AND (status = 'confirmed' OR (status = 'pending' AND created_at >= datetime('now','-30 minutes'))) AND ? < end_minute AND ? > start_minute LIMIT 1").get(date, start, end);
       if (conflict) { db.exec('ROLLBACK'); return send(res, 409, { error: 'Ese horario acaba de ser reservado. Selecciona otro.' }); }
-      db.prepare(`INSERT INTO appointments (id, service_id, service_name, duration, date, start_minute, end_minute, customer_name, phone, email, address, neighborhood, municipality, reference)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, input.serviceId, service.name, service.duration, date, start, end, customer.name, customer.phone, customer.email, customer.address, customer.neighborhood, customer.municipio, customer.reference);
+      db.prepare(`INSERT INTO appointments (id, service_id, location_type, service_name, duration, date, start_minute, end_minute, customer_name, phone, email, address, neighborhood, municipality, reference)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, input.serviceId, locationType, service.name, service.duration, date, start, end, customer.name, customer.phone, customer.email, customer.address, customer.neighborhood, customer.municipio, customer.reference);
       db.exec('COMMIT');
-      return send(res, 201, { id, status: 'pending', service, date, hour, customer });
+      return send(res, 201, { id, status: 'pending', service, date, hour, locationType, customer });
     } catch (error) { try { db.exec('ROLLBACK'); } catch {} console.error('booking error:', error.message); return send(res, 500, { error: 'No fue posible guardar la cita. Intenta de nuevo.' }); }
   }
   if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Ruta no encontrada.' });
